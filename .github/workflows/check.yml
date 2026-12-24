@@ -1,0 +1,15 @@
+name: Check live dashboard
+on:
+  schedule:
+    - cron: '19 22 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Warm the production cache and check published dates
+        run: node scripts/check-live.mjs

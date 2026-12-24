@@ -27,3 +27,5 @@ The Next.js server reads the public snapshot from GitHub and regenerates the pag
 ## Hosting
 
 [LA City Maintenance](https://cambaughn.com/la-city-maintenance) is a separate Vercel project. NEXT_PUBLIC_BASE_PATH=/la-city-maintenance is set in production. The personal site forwards the route and its assets to the same path on the dashboard project. Deploy code changes from a linked checkout with `vercel deploy --prod` after testing. Data changes are independent of code deployment.
+
+[Check live dashboard](https://github.com/cambaughn/la-city-maintenance/actions/workflows/check.yml) requests the public URL daily at 22:19 UTC, warming the cache even without visitors. It checks the week ending date, intake count and chart month against the published file. Review failed runs for publication or source delays.
