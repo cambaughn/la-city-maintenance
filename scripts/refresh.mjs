@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const categories = {
@@ -19,7 +19,41 @@ const categories = {
   "Traffic signals": ["Traffic Signal Issues"],
   "Public trash cans": ["Public Street Receptacles"],
 };
-const sources = { 2025: "73a2-6ar5", 2026: "2cy6-i7zn" };
+const previous = JSON.parse(readFileSync("app/data.json", "utf8"));
+const sources = { ...previous.sources };
+const now = new Date();
+for (
+  let year = Number(Object.keys(sources).at(-1)) + 1;
+  year <= now.getUTCFullYear();
+  year++
+) {
+  const catalog = JSON.parse(
+    execFileSync(
+      "curl",
+      [
+        "-fsS",
+        "--retry",
+        "3",
+        "--max-time",
+        "60",
+        "https://api.us.socrata.com/api/catalog/v1?search_context=data.lacity.org&q=MyLA311%20Cases%20" +
+          year,
+      ],
+      { encoding: "utf8" },
+    ),
+  );
+  const hits = catalog.results.filter(
+    (r) =>
+      r.metadata.domain === "data.lacity.org" &&
+      r.resource.type === "dataset" &&
+      r.resource.name.trim() === "MyLA311 Cases " + year,
+  );
+  assert(
+    hits.length === 1 && /^[a-z0-9]{4}-[a-z0-9]{4}$/.test(hits[0].resource.id),
+    "Check the City catalog for the " + year + " MyLA311 dataset",
+  );
+  sources[year] = hits[0].resource.id;
+}
 function query(id, params) {
   return JSON.parse(
     execFileSync(
@@ -43,12 +77,21 @@ function query(id, params) {
 const latest = query(Object.values(sources).at(-1), {
   select: "max(createddate) as latest",
 })[0].latest;
+assert(
+  latest.slice(0, 10) >= previous.latest &&
+    Date.parse(latest.slice(0, 10)) <= now.getTime() + 86400000,
+  "Unexpected source date",
+);
 const cutoff = new Date(latest.slice(0, 10));
 cutoff.setUTCDate(cutoff.getUTCDate() - 7);
 const end = cutoff.toISOString().slice(0, 7);
+assert(end > previous.months.at(-1), "Refusing a shorter history");
+const since = process.argv.includes("--full")
+  ? "2025-04"
+  : previous.months.at(-2);
 const rows = [];
 for (const [year, id] of Object.entries(sources)) {
-  const start = year === "2025" ? "2025-04" : year + "-01";
+  const start = since > year + "-01" ? since : year + "-01";
   const stop = end <= year + "-12" ? end : Number(year) + 1 + "-01";
   if (start >= stop) continue;
   console.log("Reading", id, start, "to", stop, "exclusive");
@@ -67,6 +110,14 @@ for (const [year, id] of Object.entries(sources)) {
       where: `createddate >= '${from}' and createddate < '${to}'`,
     });
     assert(batch.length > 0 && batch.length < 5000);
+    assert(
+      batch.some(
+        (row) =>
+          row.latest.slice(0, 10) ===
+          new Date(Date.parse(to) - 86400000).toISOString().slice(0, 10),
+      ),
+      "Incomplete batch ending " + to,
+    );
     rows.push(...batch);
   }
 }
@@ -80,7 +131,9 @@ for (
 }
 assert(months.length > 12);
 const charts = Object.entries(categories).map(([title, types]) => {
-  const values = months.map((month) => {
+  const values = months.map((month, i) => {
+    if (month < since)
+      return previous.charts.find((c) => c.title === title).values[i];
     const match = rows.filter(
       (r) => r.month.startsWith(month) && types.includes(r.type),
     );
@@ -93,6 +146,12 @@ const charts = Object.entries(categories).map(([title, types]) => {
   });
   return { title, types, values };
 });
+assert(charts.length === previous.charts.length);
+assert(
+  now.getTime() - Date.parse(end + "-01") < 45 * 86400000,
+  "Missing recent complete month",
+);
+console.log("Validated", months.length, "months through", months.at(-1));
 writeFileSync(
   "app/data.json",
   JSON.stringify(
