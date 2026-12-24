@@ -117,7 +117,7 @@ function Chart({
         >
           <defs>
             <pattern id={id} width="5" height="5" patternUnits="userSpaceOnUse">
-              <circle cx="2" cy="2" r=".72" fill="#999" />
+              <circle cx="2" cy="2" r=".72" fill="#83949a" />
             </pattern>
           </defs>
           <polygon
@@ -126,7 +126,7 @@ function Chart({
           />
           <polyline
             points={line}
-            stroke="black"
+            stroke="var(--ink)"
             strokeWidth={large ? 2 : 1.55}
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
@@ -173,7 +173,15 @@ const totals = months.map((_, i) =>
     [0, 0],
   ),
 );
-function Summary({ rate, range }: { rate: boolean; range: number }) {
+function Summary({
+  rate,
+  range,
+  focus,
+}: {
+  rate: boolean;
+  range: number;
+  focus: number;
+}) {
   const [cursor, setCursor] = useState<number | null>(null);
   const all = [...charts.map((c) => c.values), totals];
   const series = all.map((values) => {
@@ -188,6 +196,7 @@ function Summary({ rate, range }: { rate: boolean; range: number }) {
   const [old, closed] = totals[last - 12];
   const current = last - range + 1 + i;
   const [count, quick] = totals[current];
+  const comparison = charts[focus]?.values[current];
   const get = (name: string) =>
     charts.find((c) => c.title === name)!.values[last];
   const [dump] = get("Illegal dumping"),
@@ -197,6 +206,7 @@ function Summary({ rate, range }: { rate: boolean; range: number }) {
   return (
     <div className="summary">
       <aside>
+        <h3>On the streets</h3>
         <p>
           In {date(last)}, Los Angeles logged {format(n, false)} requests across
           twelve MyLA311 maintenance categories. A year earlier, the same
@@ -209,8 +219,8 @@ function Summary({ rate, range }: { rate: boolean; range: number }) {
         </p>
         <p className="note">
           {rate
-            ? "Each line shows the share of requests closed within seven days. The black line pools all twelve categories."
-            : "Each line shows monthly requests as a percentage of that series’ highest month since April 2025. The black line tracks the combined total against its own peak."}
+            ? "Each line shows the share of requests closed within seven days. The navy line pools all twelve categories."
+            : "Each line shows monthly requests as a percentage of that series’ highest month since April 2025. The navy line tracks the combined total against its own peak."}
         </p>
       </aside>
       <div
@@ -245,19 +255,29 @@ function Summary({ rate, range }: { rate: boolean; range: number }) {
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          {series.map((line, k) => (
-            <polyline
-              key={k}
-              points={line
-                .map((v, j) => [x(j) * 3, 100 - v].join(","))
-                .join(" ")}
-              stroke={k === charts.length ? "#000" : "#bbb"}
-              strokeWidth={k === charts.length ? 2.7 : 1.25}
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-              fill="none"
-            />
-          ))}
+          {series.map((line, k) =>
+            focus >= 0 && k !== focus && k !== charts.length ? null : (
+              <polyline
+                key={k}
+                points={line
+                  .map((v, j) => [x(j) * 3, 100 - v].join(","))
+                  .join(" ")}
+                stroke={
+                  k === charts.length
+                    ? "var(--ink)"
+                    : k === focus
+                      ? "var(--rust)"
+                      : "#b9c3c1"
+                }
+                strokeWidth={
+                  k === charts.length ? 2.7 : k === focus ? 2.2 : 1.25
+                }
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+                fill="none"
+              />
+            ),
+          )}
         </svg>
         <i
           style={{
@@ -270,6 +290,18 @@ function Summary({ rate, range }: { rate: boolean; range: number }) {
             <b style={i >= range / 2 ? { right: 7 } : { left: 7 }}>
               {date(current)} ·{" "}
               {format(rate ? (quick * 100) / count : count, rate)}
+              {comparison && (
+                <>
+                  <br />
+                  {charts[focus].title} ·{" "}
+                  {format(
+                    rate
+                      ? (100 * comparison[1]) / comparison[0]
+                      : comparison[0],
+                    rate,
+                  )}
+                </>
+              )}
             </b>
           </div>
         )}
@@ -298,11 +330,11 @@ function Summary({ rate, range }: { rate: boolean; range: number }) {
         </div>
       </div>
       <aside>
+        <h3>At City Hall</h3>
         <p>
-          How quickly does the city close a case? In {date(last)},{" "}
-          {format(q, false)} requests closed within seven days. That’s{" "}
-          {format((100 * q) / n, true)} of the month’s intake, compared with{" "}
-          {format((100 * closed) / old, true)} a year earlier.
+          In {date(last)}, {format(q, false)} requests closed within seven days.
+          That’s {format((100 * q) / n, true)} of the month’s intake, compared
+          with {format((100 * closed) / old, true)} a year earlier.
         </p>
         <p>
           The pace varies by service. Of {format(trees, false)} tree
@@ -319,6 +351,7 @@ function Summary({ rate, range }: { rate: boolean; range: number }) {
   );
 }
 export default function Home() {
+  const [focus, setFocus] = useState(-1);
   const [rate, setRate] = useState(false),
     [range, setRange] = useState(months.length),
     [selected, select] = useState(-1);
@@ -331,7 +364,16 @@ export default function Home() {
   return (
     <>
       <header className="wrap">
-        <h1>LA City Maintenance</h1>
+        <h1>
+          <img
+            src={(process.env.NEXT_PUBLIC_BASE_PATH || "") + "/icon.svg"}
+            width="48"
+            height="48"
+            alt=""
+          />
+          LA City <em>Maintenance</em>
+        </h1>
+        <span className="edition">MyLA311 &nbsp; / &nbsp; {date(last)}</span>
         <button className="about" onClick={() => open(-1)}>
           About
         </button>
@@ -341,7 +383,20 @@ export default function Home() {
         <div className="controls">
           <div className="legend">
             <span>All 12 services</span>
-            <span>Individual services</span>
+            <label className={focus >= 0 ? "chosen" : ""}>
+              <select
+                aria-label="Compare a service with the total"
+                value={focus}
+                onChange={(e) => setFocus(Number(e.target.value))}
+              >
+                <option value="-1">Individual services</option>
+                {charts.map((c, i) => (
+                  <option key={c.title} value={i}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="switch">
             {["Requests", "Closed in 7 days"].map((s, i) => (
@@ -366,7 +421,7 @@ export default function Home() {
             ))}
           </div>
         </div>
-        <Summary key={range} range={range} rate={rate} />
+        <Summary focus={focus} key={range} range={range} rate={rate} />
         <div className="heading">
           <h2>{rate ? "Closed within seven days" : "Service requests"}</h2>
           <span>
