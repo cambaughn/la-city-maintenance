@@ -1,44 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
-import {
-  Truck,
-  SprayCan,
-  Construction,
-  Lightbulb,
-  Trees,
-  Shrub,
-  Footprints,
-  BrushCleaning,
-  Waves,
-  Signpost,
-  TrafficCone,
-  Trash2,
-  ArrowUpRight,
-  ArrowDownRight,
-  Info,
-  X,
-  Maximize2,
-  CalendarDays,
-  ChartNoAxesCombined,
-  Clock3,
-} from "lucide-react";
+import { X } from "lucide-react";
 import data from "./data.json";
-import Sky from "./sky";
 
-const icons = [
-  Truck,
-  SprayCan,
-  Construction,
-  Lightbulb,
-  Trees,
-  Shrub,
-  Footprints,
-  BrushCleaning,
-  Waves,
-  Signpost,
-  TrafficCone,
-  Trash2,
-];
 const { months, charts } = data;
 const last = months.length - 1;
 function date(i: number) {
@@ -64,8 +28,7 @@ function Chart({
   open?: () => void;
   large?: boolean;
 }) {
-  const { title, values } = charts[index],
-    Icon = icons[index];
+  const { title, values } = charts[index];
   const [hover, setHover] = useState<number | null>(null);
   const nums = values.map(([total, quick]) =>
     rate ? (100 * quick) / total : total,
@@ -99,28 +62,15 @@ function Chart({
   const label = (v: number) =>
     rate ? v + "%" : v >= 1000 ? +(v / 1000).toFixed(2) + "k" : v;
   return (
-    <article className={large ? "large" : ""}>
-      <h2>
-        <Icon size={19} />
-        {title}
-        {open && (
-          <button
-            className="expand"
-            aria-label={"Expand " + title}
-            onClick={open}
-          >
-            <Maximize2 size={15} />
-          </button>
-        )}
-      </h2>
+    <article className={large ? "large" : ""} onClick={open}>
+      <h2>{open ? <button className="expand">{title}</button> : title}</h2>
       <div className="value">
-        {format(nums[last], rate)}
-        <span className={delta < 0 ? "down" : "up"}>
-          {delta < 0 ? <ArrowDownRight /> : <ArrowUpRight />}
+        <span>{format(nums[last], rate)}</span>
+        <span>
+          {delta < 0 ? "−" : "+"}
           {Math.abs(delta).toFixed(1)}
-          {rate ? " pp" : "%"}
+          {rate ? " pp" : "%"} YoY
         </span>
-        <small>YoY</small>
       </div>
       <div
         className="plot"
@@ -166,10 +116,9 @@ function Chart({
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id={id} x2="0" y2="1">
-              <stop stopColor="#2978ff" stopOpacity=".21" />
-              <stop offset="1" stopColor="#2978ff" stopOpacity=".015" />
-            </linearGradient>
+            <pattern id={id} width="5" height="5" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r=".72" fill="#999" />
+            </pattern>
           </defs>
           <polygon
             points={"0,100 " + line + " 300,100"}
@@ -177,8 +126,8 @@ function Chart({
           />
           <polyline
             points={line}
-            stroke="#1666ed"
-            strokeWidth={large ? 2.8 : 2.15}
+            stroke="black"
+            strokeWidth={large ? 2 : 1.55}
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
             fill="none"
@@ -218,6 +167,157 @@ function Chart({
     );
   }
 }
+const totals = months.map((_, i) =>
+  charts.reduce(
+    ([n, q], c) => [n + c.values[i][0], q + c.values[i][1]],
+    [0, 0],
+  ),
+);
+function Summary({ rate, range }: { rate: boolean; range: number }) {
+  const [cursor, setCursor] = useState<number | null>(null);
+  const all = [...charts.map((c) => c.values), totals];
+  const series = all.map((values) => {
+    const peak = Math.max(...values.map((v) => v[0]));
+    return values
+      .slice(-range)
+      .map(([n, q]) => 100 * (rate ? q / n : n / peak));
+  });
+  const x = (i: number) => (100 * i) / (range - 1);
+  const i = cursor ?? range - 1;
+  const [n, q] = totals[last];
+  const [old, closed] = totals[last - 12];
+  const current = last - range + 1 + i;
+  const [count, quick] = totals[current];
+  const get = (name: string) =>
+    charts.find((c) => c.title === name)!.values[last];
+  const [dump] = get("Illegal dumping"),
+    [paint] = get("Graffiti removal"),
+    [lights, fixed] = get("Streetlight repairs"),
+    [trees, done] = get("Tree emergencies");
+  return (
+    <div className="summary">
+      <aside>
+        <p>
+          In {date(last)}, Los Angeles logged {format(n, false)} requests across
+          twelve MyLA311 maintenance categories. A year earlier, the same
+          services drew {format(old, false)} requests.
+        </p>
+        <p>
+          Illegal dumping accounted for {format(dump, false)} cases and graffiti
+          removal for {format(paint, false)}. Together they made up{" "}
+          {Math.round(((dump + paint) * 100) / n)}% of the total.
+        </p>
+        <p className="note">
+          {rate
+            ? "Each line shows the share of requests closed within seven days. The black line pools all twelve categories."
+            : "Each line shows monthly requests as a percentage of that series’ highest month since April 2025. The black line tracks the combined total against its own peak."}
+        </p>
+      </aside>
+      <div
+        className="overview plot"
+        role="img"
+        aria-label={
+          rate
+            ? "Seven-day closure rates across twelve categories"
+            : "Monthly request volumes relative to each series’ peak"
+        }
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setCursor(
+            Math.min(
+              range - 1,
+              Math.max(
+                0,
+                Math.round(((e.clientX - r.left) / r.width) * (range - 1)),
+              ),
+            ),
+          );
+        }}
+        onPointerLeave={() => setCursor(null)}
+      >
+        {[100, 75, 50, 25, 0].map((v) => (
+          <div className="gridline" key={v} style={{ top: 100 - v + "%" }}>
+            <span>{v}%</span>
+          </div>
+        ))}
+        <svg
+          viewBox="0 0 300 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          {series.map((line, k) => (
+            <polyline
+              key={k}
+              points={line
+                .map((v, j) => [x(j) * 3, 100 - v].join(","))
+                .join(" ")}
+              stroke={k === charts.length ? "#000" : "#bbb"}
+              strokeWidth={k === charts.length ? 2.7 : 1.25}
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              fill="none"
+            />
+          ))}
+        </svg>
+        <i
+          style={{
+            left: x(i) + "%",
+            top: 100 - series[charts.length][i] + "%",
+          }}
+        />
+        {cursor !== null && (
+          <div className="marker" style={{ left: x(i) + "%" }}>
+            <b style={i >= range / 2 ? { right: 7 } : { left: 7 }}>
+              {date(current)} ·{" "}
+              {format(rate ? (quick * 100) / count : count, rate)}
+            </b>
+          </div>
+        )}
+        <div className="dates">
+          {Array.from({ length: range }, (_, j) => j)
+            .filter(
+              (j) =>
+                j === 0 ||
+                j === range - 1 ||
+                (months[months.length - range + j].endsWith("-01") &&
+                  j > 1 &&
+                  j < range - 2),
+            )
+            .map((j) => (
+              <span
+                key={j}
+                style={{
+                  position: "absolute",
+                  left: x(j) + "%",
+                  transform: "translateX(-50%)",
+                }}
+              >
+                {date(months.length - range + j)}
+              </span>
+            ))}
+        </div>
+      </div>
+      <aside>
+        <p>
+          How quickly does the city close a case? In {date(last)},{" "}
+          {format(q, false)} requests closed within seven days. That’s{" "}
+          {format((100 * q) / n, true)} of the month’s intake, compared with{" "}
+          {format((100 * closed) / old, true)} a year earlier.
+        </p>
+        <p>
+          The pace varies by service. Of {format(trees, false)} tree
+          emergencies, {format(done, false)} closed within a week. For
+          streetlight repairs, the figure was {fixed} out of{" "}
+          {format(lights, false)}.
+        </p>
+        <p className="note">
+          A closed case can mean a referral or a duplicate. The record alone
+          can’t tell us whether a crew finished the work.
+        </p>
+      </aside>
+    </div>
+  );
+}
 export default function Home() {
   const [rate, setRate] = useState(false),
     [range, setRange] = useState(months.length),
@@ -230,18 +330,19 @@ export default function Home() {
   }
   return (
     <>
-      <header>
-        <div className="wrap hero">
-          <div className="kicker">
-            <span /> LOS ANGELES &nbsp; / &nbsp; MYLA311
-          </div>
-          <h1>LA City Maintenance</h1>
-          <p>Citywide trends in 311 requests and case closures.</p>
-          <Sky />
-        </div>
+      <header className="wrap">
+        <h1>LA City Maintenance</h1>
+        <button className="about" onClick={() => open(-1)}>
+          About
+        </button>
+        <a href="https://github.com/cambaughn/la-city-maintenance">GitHub</a>
       </header>
       <main className="wrap">
         <div className="controls">
+          <div className="legend">
+            <span>All 12 services</span>
+            <span>Individual services</span>
+          </div>
           <div className="switch">
             {["Requests", "Closed in 7 days"].map((s, i) => (
               <button
@@ -249,7 +350,6 @@ export default function Home() {
                 aria-pressed={rate === !!i}
                 onClick={() => setRate(!!i)}
               >
-                {i ? <Clock3 /> : <ChartNoAxesCombined />}
                 {s}
               </button>
             ))}
@@ -265,17 +365,13 @@ export default function Home() {
               </button>
             ))}
           </div>
-          <button className="about" onClick={() => open(-1)}>
-            <Info />
-            About the data
-          </button>
         </div>
-        <div className="context">
-          <CalendarDays />
-          {date(last)} <em />{" "}
-          {rate
-            ? "Share closed within 7 days · Change in percentage points"
-            : "Monthly requests · Change from a year earlier"}
+        <Summary key={range} range={range} rate={rate} />
+        <div className="heading">
+          <h2>{rate ? "Closed within seven days" : "Service requests"}</h2>
+          <span>
+            {date(last)} · Monthly {rate ? "share" : "volume"} and annual change
+          </span>
         </div>
         <section>
           {charts.map((c, i) => (

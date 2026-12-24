@@ -1,4 +1,3 @@
-import "@fontsource-variable/inter";
 import "./style.css";
 export const metadata = {
   title: "LA City Maintenance",
