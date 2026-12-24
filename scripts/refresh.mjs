@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
+import { discover, recentWindow, shift } from "./window.mjs";
 const categories = {
   "Illegal dumping": [
     "Illegal Dumping Item Pickup",
@@ -42,17 +43,7 @@ for (
       { encoding: "utf8" },
     ),
   );
-  const hits = catalog.results.filter(
-    (r) =>
-      r.metadata.domain === "data.lacity.org" &&
-      ["filter", "dataset"].includes(r.resource.type) &&
-      r.resource.name.trim() === "MyLA311 Cases " + year,
-  );
-  assert(
-    hits.length === 1 && /^[a-z0-9]{4}-[a-z0-9]{4}$/.test(hits[0].resource.id),
-    "Check the City catalog for the " + year + " MyLA311 dataset",
-  );
-  sources[year] = hits[0].resource.id;
+  sources[year] = discover(catalog.results, year);
 }
 function query(id, params) {
   return JSON.parse(
@@ -82,13 +73,23 @@ assert(
     Date.parse(latest.slice(0, 10)) <= now.getTime() + 86400000,
   "Unexpected source date",
 );
+const stamp = latest.slice(0, 10);
+assert(
+  now.getTime() - Date.parse(stamp) < 4 * 86400000,
+  "City source is more than three days behind",
+);
+const recent = recentWindow(stamp, sources, categories, query);
+console.log("Validated rolling totals", recent);
 const cutoff = new Date(latest.slice(0, 10));
 cutoff.setUTCDate(cutoff.getUTCDate() - 7);
 const end = cutoff.toISOString().slice(0, 7);
 assert(end > previous.months.at(-1), "Refusing a shorter history");
 const since = process.argv.includes("--full")
   ? "2025-04"
-  : previous.months.at(-2);
+  : end > shift(previous.months.at(-1) + "-01", 32).slice(0, 7) ||
+      now.getUTCDate() === 16
+    ? previous.months.at(-2)
+    : end;
 const rows = [];
 for (const [year, id] of Object.entries(sources)) {
   const start = since > year + "-01" ? since : year + "-01";
@@ -104,20 +105,18 @@ for (const [year, id] of Object.entries(sources)) {
         : stop + "-01";
     const batch = query(id, {
       select:
-        "date_trunc_ym(createddate) as month,type,count(*) as total,sum(case(closeddate >= createddate and closeddate <= createddate + 'P7D'::interval,1,true,0)) as quick,max(createddate) as latest",
-      group: "date_trunc_ym(createddate),type",
+        "date_trunc_ymd(createddate) as month,type,count(*) as total,sum(case(closeddate >= createddate and closeddate <= createddate + 'P7D'::interval,1,true,0)) as quick",
+      group: "date_trunc_ymd(createddate),type",
       limit: 5000,
       where: `createddate >= '${from}' and createddate < '${to}'`,
     });
     assert(batch.length > 0 && batch.length < 5000);
-    assert(
-      batch.some(
-        (row) =>
-          row.latest.slice(0, 10) ===
-          new Date(Date.parse(to) - 86400000).toISOString().slice(0, 10),
-      ),
-      "Incomplete batch ending " + to,
-    );
+    for (let expected = from; expected < to; expected = shift(expected, 1)) {
+      assert(
+        batch.some((row) => row.month.startsWith(expected)),
+        "Missing day " + expected,
+      );
+    }
     rows.push(...batch);
   }
 }
@@ -154,9 +153,6 @@ assert(
 console.log("Validated", months.length, "months through", months.at(-1));
 writeFileSync(
   "app/data.json",
-  JSON.stringify(
-    { latest: latest.slice(0, 10), sources, months, charts },
-    null,
-    2,
-  ) + "\n",
+  JSON.stringify({ latest: stamp, recent, sources, months, charts }, null, 2) +
+    "\n",
 );

@@ -1,7 +1,7 @@
 name: Refresh MyLA311
 on:
   schedule:
-    - cron: '37 17 8,10,12,16,23,28 * *'
+    - cron: '37 17 * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - run: node --test scripts/*.test.mjs
       - run: node scripts/refresh.mjs
       - name: Publish validated aggregates
         run: |
@@ -23,5 +24,5 @@ jobs:
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update monthly MyLA311 aggregates"
+          git commit -m "Refresh weekly and monthly MyLA311 totals"
           git push origin HEAD:main
