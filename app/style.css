@@ -527,3 +527,18 @@ dialog {
     font-size: 12px;
   }
 }
+.recent {
+  margin-bottom: 0.65em;
+}
+.recent strong {
+  color: var(--rust);
+  font-style: normal;
+  font-weight: 600;
+}
+.recent h3 {
+  text-align: left;
+}
+.recent a {
+  color: var(--rust);
+  font-size: 15px;
+}

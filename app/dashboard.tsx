@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useRef, useState, useEffect } from "react";
 import { X } from "lucide-react";
 import type snapshot from "./data.json";
 type Snapshot = typeof snapshot;
@@ -181,6 +181,44 @@ function Chart({
     );
   }
 }
+function Recent() {
+  const { data } = useMetrics();
+  const { start, through, requests, previous } = data.recent;
+  const change = 100 * (requests / previous - 1);
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    const check = () =>
+      setDelayed(Date.now() - Date.parse(data.latest) > 4 * 86400000);
+    check();
+    const timer = setInterval(check, 3600000);
+    return () => clearInterval(timer);
+  }, [data.latest]);
+  const label = (d: string) =>
+    new Date(d).toLocaleDateString("en-US", {
+      timeZone: "UTC",
+      month: "short",
+      day: "numeric",
+    });
+  return (
+    <div className="recent" data-through={through}>
+      <h3>
+        {delayed ? "Update delayed" : "Latest seven days"} · {label(start)}–
+        {label(through)}, {through.slice(0, 4)}
+      </h3>
+      <p>
+        <strong>{format(requests, false)}</strong> requests across all 12
+        services, {Math.abs(change).toFixed(1)}%{" "}
+        {change < 0 ? "below" : "above"} the previous week’s{" "}
+        {format(previous, false)}.
+      </p>
+      {delayed && (
+        <a href="https://github.com/cambaughn/la-city-maintenance/actions/workflows/refresh.yml">
+          Check refresh status
+        </a>
+      )}
+    </div>
+  );
+}
 function Summary({
   rate,
   range,
@@ -221,11 +259,11 @@ function Summary({
   return (
     <div className="summary">
       <aside>
-        <h3>On the streets</h3>
+        <Recent />
         <p>
-          In {date(last)}, Los Angeles logged {format(n, false)} requests across
-          twelve MyLA311 maintenance categories. A year earlier, the same
-          services drew {format(old, false)} requests.
+          In {date(last)}, Los Angeles logged {format(n, false)} requests in
+          these categories. A year earlier, the same services drew{" "}
+          {format(old, false)} requests.
         </p>
         <p>
           Illegal dumping accounted for {format(dump, false)} cases and graffiti
@@ -494,6 +532,11 @@ function Home() {
                 This independent dashboard tracks 12 maintenance categories in
                 MyLA311. A case is a request. Multiple people can report one
                 problem, and some problems go unreported.
+              </p>
+              <p>
+                The weekly total covers seven days ending before the newest day
+                in the city feed. It updates daily as records arrive. Recent
+                figures can change.
               </p>
               <p>
                 Each chart shows the latest full eligible month and its change
