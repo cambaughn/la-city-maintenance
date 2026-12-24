@@ -16,10 +16,14 @@ The City of Los Angeles publishes [2025 cases](https://data.lacity.org/d/73a2-6a
 - The closure share divides cases closed within 168 hours of creation by all cases in that creation month. Referrals and duplicates can close administratively. Physical conditions and completed repairs cannot be inferred from these figures alone.
 - Only full months with a seven-day observation window appear. Changes compare the latest month to the same month one year earlier, using relative percentages for counts and percentage points for rates. Each chart scales independently.
 
-## Refresh
+## Automatic refresh
 
-Run `npm run refresh` with curl installed. The script requests aggregated data in seven-day batches from the public Socrata API and replaces `app/data.json` after validation. Each pair is [requests, closed within seven days]. Review the diff, rebuild and commit the snapshot. No live queries or scheduled jobs run in the deployed app. Add new annual dataset IDs in `scripts/refresh.mjs` and update the source links when available.
+[Refresh MyLA311](https://github.com/cambaughn/la-city-maintenance/actions/workflows/refresh.yml) runs at 17:37 UTC on the 8th, 10th, 12th, 16th, 23rd and 28th of each month. Run it manually from Actions to retry. It queries City aggregates in weekly batches, revisits the previous two months and adds newly eligible months. The city must publish at least seven days into the next month. Each pair in `app/data.json` is [requests, closed within seven days]. No individual records are stored.
+
+The script looks for each new annual MyLA311 Cases dataset in the official catalog. A missing or ambiguous match, incomplete batch, stale source or invalid count fails the job before publication. If the naming convention changes, verify the new schema and adjust the discovery rule in `scripts/refresh.mjs`. Run `npm run refresh -- --full` to recompute older history.
+
+The Next.js server reads the public snapshot from GitHub and regenerates the page on demand with an hourly cache. A failed regeneration leaves the previous successful page available. Browsers receive only the aggregate snapshot and page assets. No database, API keys or redeployments are needed for data changes. A production build needs network access to the published snapshot.
 
 ## Hosting
 
-Import this repository as a standalone Next.js project on Vercel. Leave NEXT_PUBLIC_BASE_PATH unset for root hosting. To mount under /la-city-maintenance, set NEXT_PUBLIC_BASE_PATH=/la-city-maintenance for both build and runtime and forward that path and all descendants to this project with the prefix intact.
+[LA City Maintenance](https://cambaughn.com/la-city-maintenance) is a separate Vercel project. NEXT_PUBLIC_BASE_PATH=/la-city-maintenance is set in production. The personal site forwards the route and its assets to the same path on the dashboard project. Deploy code changes from a linked checkout with `vercel deploy --prod` after testing. Data changes are independent of code deployment.

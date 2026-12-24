@@ -45,7 +45,7 @@ for (
   const hits = catalog.results.filter(
     (r) =>
       r.metadata.domain === "data.lacity.org" &&
-      r.resource.type === "dataset" &&
+      ["filter", "dataset"].includes(r.resource.type) &&
       r.resource.name.trim() === "MyLA311 Cases " + year,
   );
   assert(
