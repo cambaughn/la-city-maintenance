@@ -1,10 +1,10 @@
 {
-  "latest": "2026-12-27",
+  "latest": "2026-12-28",
   "recent": {
-    "start": "2026-12-20",
-    "through": "2026-12-26",
-    "requests": 11656,
-    "previous": 16877
+    "start": "2026-12-21",
+    "through": "2026-12-27",
+    "requests": 11615,
+    "previous": 16352
   },
   "sources": {
     "2025": "73a2-6ar5",
